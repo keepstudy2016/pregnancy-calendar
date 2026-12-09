@@ -34,19 +34,40 @@ const viewFor=t=>Math.min(maxView,Math.max(minView,monday(t)));
 let viewStart=viewFor(selected);
 function persist(){try{localStorage.setItem('spring-calendar-v1',JSON.stringify(saved));return true}catch{return false}}
 $('#current').innerHTML=today<start?'旅程尚未开始':today>due?'已过预产期':`${week(today)}周 + ${gest(today)%7}天<small class="gest-total">共 ${gest(today)} 天</small>`;
-const appointmentDate=Date.UTC(2026,10,19);
-$('#appointment-countdown').textContent=today<appointmentDate?`还有 ${Math.ceil((appointmentDate-today)/DAY)} 天 →`:today===appointmentDate?'就是今天 →':'查看预约 →';
-$('#appointment').onclick=()=>{choose(appointmentDate);$('#grid').scrollIntoView({behavior:'smooth',block:'center'})};
+const glucoseDate = Date.UTC(2026, 11, 19);
+const fastingDate = glucoseDate - DAY;
+const fastingNote = `${short(fastingDate)}晚上 8 点后禁食`;
+const events = [
+  {date: Date.UTC(2026, 10, 19), title: '三级超声', appointment: true, note: '具体时间和准备要求以医院通知为准。'},
+  {date: fastingDate, title: '禁食', note: `${fastingNote}，准备次日的糖耐检查。`},
+  {date: glucoseDate, title: '糖耐检查', appointment: true, note: fastingNote}
+];
+function showAppointment() {
+  const appointments = events.filter(event => event.appointment);
+  const next = appointments.find(event => event.date >= today) || appointments[appointments.length - 1];
+  $('#appointment-title').textContent = `${short(next.date)} · ${next.title}`;
+  $('#appointment-note').textContent = next.note;
+  const days = (next.date - today) / DAY;
+  $('#appointment-countdown').textContent = days > 0 ? `还有 ${days} 天 →` : days === 0 ? '就是今天 →' : '查看预约 →';
+  $('#appointment').onclick = () => {
+    choose(next.date);
+    $('#grid').scrollIntoView({behavior:'smooth', block:'center'});
+  };
+}
+function weekEvents(first, last) {
+  return events.filter(event => event.date >= first && event.date <= last)
+    .map(event => `<p class="event-note"><strong>${short(event.date)} · ${event.title}</strong><br>${event.note}</p>`).join('');
+}
 $('#date-explain').onclick=()=>{$('#sources').open=true};
 function choose(t){selected=Math.min(due,Math.max(start,t));if(selected<viewStart||selected>viewStart+20*DAY)viewStart=viewFor(selected);render()}
-function render(){let w=week(selected);$('#month-title').textContent=`${short(viewStart)} — ${short(viewStart+20*DAY)}`;$('#month-en').textContent=`${new Date(viewStart).getUTCFullYear()} · THREE WEEKS`;
+function render(){showAppointment();let w=week(selected);$('#month-title').textContent=`${short(viewStart)} — ${short(viewStart+20*DAY)}`;$('#month-en').textContent=`${new Date(viewStart).getUTCFullYear()} · THREE WEEKS`;
 $('#prev').disabled=viewStart<=minView;$('#next').disabled=viewStart>=maxView;
-$('#grid').replaceChildren();for(let i=0;i<21;i++){let t=viewStart+i*DAY,d=new Date(t),valid=t>=start&&t<=due,b=document.createElement('button');b.className='day'+(!valid?' disabled':'')+(valid&&week(t)===w?' inweek':'')+(t===selected?' selected':'')+(t===today?' today':'')+(t<today?' past':'');b.disabled=!valid;b.setAttribute('aria-pressed',String(t===selected));b.setAttribute('aria-label',`${fmt(t)}${valid?` 孕${week(t)}周${gest(t)%7}天`:''}`);let mark=t===appointmentDate?'三级超声':t===start?'日历起点':t===due?'预产期':valid&&gest(t)%7===0?`${week(t)}周开始`:'';b.innerHTML=`<span class="num">${d.getUTCDate()}</span><small>${valid?`${week(t)}周+${gest(t)%7}天`:'&nbsp;'}</small>${mark?`<span class="tag">${mark}</span>`:''}`;b.onclick=()=>choose(t);$('#grid').append(b)}
-let data=rows[w-18],ws=base+w*7*DAY,we=Math.min(due,ws+6*DAY);$('#detail').innerHTML=`<div><span class="pill">${w<28?'孕中期':'孕晚期'} · ${fmt(selected)}</span><h2>孕 ${w} 周 <span style="font:12px sans-serif;color:var(--muted)">/ ${gest(selected)} 天</span></h2><p class="range">${short(ws)} — ${short(we)}</p><h3>${data[0]}</h3>${appointmentDate>=ws&&appointmentDate<=we?'<p style="padding:10px;background:#edf1e6;border-radius:8px;color:var(--green);font-size:12px">已预约：11月19日 · 三级超声<br>具体时间和准备要求以医院通知为准。</p>':''}<div class="tasks">${data.slice(1).map((s,i)=>`<label class="task"><input type="checkbox" data-key="${w}-${i}" ${saved[w+'-'+i]?'checked':''}><span>${s}</span></label>`).join('')}</div></div><div><label for="note"><p style="font-size:12px;margin-top:16px">本周随记</p></label><textarea id="note" class="note" placeholder="记下想问医生的问题，或今天的小心情…"></textarea><div class="save" id="save-status">仅保存在当前浏览器</div></div><div class="weekmove"><button id="wp" ${w===18?'disabled':''}>← 上一周</button><button id="wn" ${w===40?'disabled':''}>下一周 →</button></div>`;
+$('#grid').replaceChildren();for(let i=0;i<21;i++){let t=viewStart+i*DAY,d=new Date(t),valid=t>=start&&t<=due,b=document.createElement('button');b.className='day'+(!valid?' disabled':'')+(valid&&week(t)===w?' inweek':'')+(t===selected?' selected':'')+(t===today?' today':'')+(t<today?' past':'');b.disabled=!valid;b.setAttribute('aria-pressed',String(t===selected));b.setAttribute('aria-label',`${fmt(t)}${valid?` 孕${week(t)}周${gest(t)%7}天`:''}`);let event=events.find(item=>item.date===t);if(event)b.setAttribute('aria-label', b.getAttribute('aria-label')+' '+event.title+' '+event.note);let mark=event?event.title:t===start?'日历起点':t===due?'预产期':valid&&gest(t)%7===0?`${week(t)}周开始`:'';b.innerHTML=`<span class="num">${d.getUTCDate()}</span><small>${valid?`${week(t)}周+${gest(t)%7}天`:'&nbsp;'}</small>${mark?`<span class="tag">${mark}</span>`:''}`;b.onclick=()=>choose(t);$('#grid').append(b)}
+let data=rows[w-18],ws=base+w*7*DAY,we=Math.min(due,ws+6*DAY);$('#detail').innerHTML=`<div><span class="pill">${w<28?'孕中期':'孕晚期'} · ${fmt(selected)}</span><h2>孕 ${w} 周 <span style="font:12px sans-serif;color:var(--muted)">/ ${gest(selected)} 天</span></h2><p class="range">${short(ws)} — ${short(we)}</p><h3>${data[0]}</h3>${weekEvents(ws,we)}<div class="tasks">${data.slice(1).map((s,i)=>`<label class="task"><input type="checkbox" data-key="${w}-${i}" ${saved[w+'-'+i]?'checked':''}><span>${s}</span></label>`).join('')}</div></div><div><label for="note"><p style="font-size:12px;margin-top:16px">本周随记</p></label><textarea id="note" class="note" placeholder="记下想问医生的问题，或今天的小心情…"></textarea><div class="save" id="save-status">仅保存在当前浏览器</div></div><div class="weekmove"><button id="wp" ${w===18?'disabled':''}>← 上一周</button><button id="wn" ${w===40?'disabled':''}>下一周 →</button></div>`;
 $('#note').value=typeof saved['note'+w]==='string'?saved['note'+w]:'';$('#note').oninput=e=>{saved['note'+w]=e.target.value;$('#save-status').textContent=persist()?'已保存在当前浏览器':'当前浏览器无法保存，请复制留存'};document.querySelectorAll('[data-key]').forEach(el=>el.onchange=()=>{saved[el.dataset.key]=el.checked;if(!persist())$('#save-status').textContent='当前浏览器无法保存，请复制留存'});$('#wp').onclick=()=>choose(ws-7*DAY);$('#wn').onclick=()=>choose(ws+7*DAY)}
 $('#prev').onclick=()=>{viewStart=Math.max(minView,viewStart-7*DAY);choose(Math.max(start,Math.min(selected,viewStart+20*DAY)))};$('#next').onclick=()=>{viewStart=Math.min(maxView,viewStart+7*DAY);choose(Math.min(due,Math.max(selected,viewStart)))};$('#today').onclick=()=>{viewStart=viewFor(Math.min(due,Math.max(start,today)));choose(today)};
 [[20,'结构超声','孕中期 · 具体窗口以医院为准'],[24,'糖尿病筛查','常见窗口：24—28周'],[28,'进入孕晚期','侧卧入睡 · 关注胎动'],[36,'分娩前的准备','核对胎位、GBS及入院安排']].forEach(([w,title,desc])=>{let b=document.createElement('button');b.className='milestone';b.innerHTML=`<span class="eyebrow">WEEK ${w} · ${short(base+w*7*DAY)}</span><b>${title} ↗</b><small>${desc}</small>`;b.onclick=()=>choose(base+w*7*DAY);$('#milestones').append(b)});
-$('#print').onclick=()=>{$('#printall').innerHTML='<h1>春日来信 · 每周孕期日历</h1><p>怀孕日期记录：2026.06.15 · 126天（2026.10.17）起 · 预产期 2027.03.20 · 已预约：2026.11.19 三级超声</p>'+rows.map((r,i)=>`<section><h3>孕${i+18}周 · ${fmt(base+(i+18)*7*DAY)} — ${fmt(Math.min(due,base+(i+18)*7*DAY+6*DAY))} · ${r[0]}</h3><ul>${r.slice(1).map(t=>`<li>${t}</li>`).join('')}</ul></section>`).join('');window.print()};render();
+$('#print').onclick=()=>{$('#printall').innerHTML='<h1>春日来信 · 每周孕期日历</h1><p>怀孕日期记录：2026.06.15 · 126天（2026.10.17）起 · 预产期 2027.03.20</p>'+rows.map((r,i)=>`<section><h3>孕${i+18}周 · ${fmt(base+(i+18)*7*DAY)} — ${fmt(Math.min(due,base+(i+18)*7*DAY+6*DAY))} · ${r[0]}</h3>${weekEvents(base+(i+18)*7*DAY,base+(i+19)*7*DAY-DAY)}<ul>${r.slice(1).map(t=>`<li>${t}</li>`).join('')}</ul></section>`).join('');window.print()};render();
 
 const dueInstant=Date.parse('2027-03-20T00:00:00+08:00');
 function countdownParts(target,now){let seconds=Math.max(0,Math.floor((target-now)/1000));return {days:Math.floor(seconds/86400),hours:Math.floor(seconds%86400/3600),minutes:Math.floor(seconds%3600/60),seconds:seconds%60}}
@@ -56,6 +77,6 @@ function tick(now=Date.now()){
  $('#current').innerHTML=today<start?'旅程尚未开始':today>due?'已过预产期':`${week(today)}周 + ${gest(today)%7}天<small class="gest-total">共 ${gest(today)} 天</small>`;
  const p=countdownParts(dueInstant,now),pad=n=>String(n).padStart(2,'0');
  $('#remaining').innerHTML=now>=dueInstant?'已到预产期':`<span>${p.days} 天</span><small class="clock-digits">${pad(p.hours)}时 ${pad(p.minutes)}分 ${pad(p.seconds)}秒</small>`;
- $('#appointment-countdown').textContent=today<appointmentDate?`还有 ${Math.ceil((appointmentDate-today)/DAY)} 天 →`:today===appointmentDate?'就是今天 →':'查看预约 →';
+
 }
 tick();setInterval(()=>tick(),1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
