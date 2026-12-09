@@ -1,0 +1,18 @@
+app.287e4d641a43.js
+  h_8072a08fd099ad 1-82
+app.js
+  h_8072a08fd099ad 37-60,63,65-66,70,80
+index.html
+  h_8072a08fd099ad 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9c9476bf0f5e2ad9989c6ec317bff9e00a26ab84",
+  "prompts": {},
+  "humans": {
+    "h_8072a08fd099ad": {
+      "author": "wuchen <wuchen@luck.com>"
+    }
+  }
+}
