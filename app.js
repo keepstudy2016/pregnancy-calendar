@@ -2,7 +2,8 @@ const DAY = 86400000;
 const due = Date.UTC(2027, 2, 20);
 const base = due - 280 * DAY;
 const start = base + 126 * DAY;
-const dueInstant = Date.parse('2027-03-20T00:00:00+08:00');
+const beijingOffset = 8 * 3600000;
+const dueInstant = due - beijingOffset;
 
 // Checklist positions are part of the existing local storage keys.
 const rows = [
@@ -40,60 +41,120 @@ const gest = t => Math.floor((t - base) / DAY);
 const week = t => Math.floor(gest(t) / 7);
 const bounded = t => Math.min(due, Math.max(start, t));
 const monday = t => t - (new Date(t).getUTCDay() + 6) % 7 * DAY;
-const beijingDay = now => Math.floor((now + 8 * 3600000) / DAY) * DAY;
+const beijingDay = now => Math.floor((now + beijingOffset) / DAY) * DAY;
 const weekdays = '日一二三四五六';
+const weekday = t => '周' + weekdays[new Date(t).getUTCDay()];
+const year = t => new Date(t).getUTCFullYear();
+const viewFor = t => Math.max(monday(start), Math.min(monday(due) - 14 * DAY, monday(t)));
+
 const appointments = [
-  {date: Date.UTC(2026, 10, 19), title: '三级超声', note: '具体时间和准备要求以医院通知为准。'},
-  {date: Date.UTC(2026, 11, 19), title: '糖耐检查', note: '12 月 18 日晚上 8 点后禁食'}
+  {date: Date.UTC(2026, 10, 19), title: '三级超声', compact: '超声', note: '具体时间和准备要求以医院通知为准。'},
+  {
+    date: Date.UTC(2026, 11, 19), title: '糖耐检查', compact: '糖耐',
+    note: '12 月 18 日晚上 8 点后禁食',
+    prep: {
+      date: Date.UTC(2026, 11, 18), hour: 20, title: '禁食',
+      summary: '晚上 8 点后禁食', note: '晚上 8 点后禁食，准备次日糖耐检查。'
+    }
+  }
 ];
-const events = [...appointments, {date: appointments[1].date - DAY, title: '禁食', note: '晚上 8 点后禁食，准备次日糖耐检查。'}];
+const steps = visit => visit.prep ? [visit.prep, visit] : [visit];
+const events = appointments.flatMap(steps);
 const eventOn = t => events.find(event => event.date === t);
+const prepStarted = (prep, now) => prep && now >= prep.date - beijingOffset + prep.hour * 3600000;
 let today = beijingDay(Date.now());
 let selected = bounded(today);
-let viewStart = monday(selected);
+let viewStart = viewFor(selected);
+
+// Merge only the keys edited here. Never replace unreadable browser data with {}.
+const storageKey = 'spring-calendar-v1';
+const pending = new Map();
 let saved = {};
+function readSaved() {
+  const raw = localStorage.getItem(storageKey);
+  if (raw === null) return {};
+  const data = JSON.parse(raw);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('Invalid calendar data');
+  return data;
+}
+function storageStatus(message, failed = false) {
+  const status = $('#save-status');
+  if (status.textContent !== message) status.textContent = message;
+  status.classList.toggle('failed', failed);
+}
 try {
-  saved = JSON.parse(localStorage.getItem('spring-calendar-v1') || '{}') || {};
-} catch {}
-function persist() {
+  saved = readSaved();
+} catch {
+  storageStatus('无法读取本地记录，请勿刷新，随记请另行留存。', true);
+}
+function persist(key, value) {
+  saved[key] = value;
+  pending.set(key, value);
   try {
-    localStorage.setItem('spring-calendar-v1', JSON.stringify(saved));
-    $('#save-status').textContent = '已保存在当前浏览器';
+    const merged = {...readSaved(), ...Object.fromEntries(pending)};
+    localStorage.setItem(storageKey, JSON.stringify(merged));
+    pending.clear();
+    saved = merged;
+    storageStatus('已保存 · 仅在当前浏览器可见');
   } catch {
-    $('#journal').open = true;
-    $('#save-status').textContent = '当前浏览器无法保存，请复制留存';
+    storageStatus('未能保存，刷新后会丢失本次修改。请复制随记留存。', true);
   }
 }
+
 function selectDate(t) {
   selected = bounded(t);
-  if (selected < viewStart || selected > viewStart + 20 * DAY) viewStart = monday(selected);
+  if (selected < viewStart || selected > viewStart + 20 * DAY) viewStart = viewFor(selected);
   renderSelection();
 }
-function renderOverview() {
+function focusDay() {
+  $('#grid [aria-pressed="true"]').focus({preventScroll: true});
+}
+
+function renderOverview(now) {
+  $('#today-date').dateTime = iso(today);
   $('#today-date').textContent = short(today) + ' · 星期' + weekdays[new Date(today).getUTCDay()];
   $('#current').innerHTML = today < start ? '日历尚未开始' : today > due ? '已过预产期' :
     `<b>${week(today)}</b>周 <b>${gest(today) % 7}</b>天<small>共 ${gest(today)} 天</small>`;
-  const next = appointments.find(event => event.date >= today) || appointments[appointments.length - 1];
+  $('#today').textContent = today < start ? '起始日' : today > due ? '预产日' : '今天';
+  const next = appointments.find(event => event.date >= today) || appointments.at(-1);
   const days = (next.date - today) / DAY;
-  $('#appointment-label').textContent = days > 0 ? `下次产检 · 还有 ${days} 天` : days === 0 ? '今天产检' : '上次预约';
+  const isPrepDay = next.prep?.date === today;
+  let label = `下次产检 · 还有 ${days} 天`;
+  let note = next.note;
+  if (days < 0) {
+    label = `${year(next.date)} 年 · 上次预约`;
+    note = '暂未记录下一次产检';
+  } else if (days === 0) {
+    label = '今天产检';
+    if (next.prep) note = '查看预约与准备记录';
+  } else if (isPrepDay) {
+    label = prepStarted(next.prep, now) ? '明天产检 · 已到准备时间' : '明天产检 · 今天准备';
+  } else if (days === 1) {
+    label = '明天产检';
+  }
+  $('#appointment').classList.toggle('history', days < 0);
+  $('#appointment-label').textContent = label;
   $('#appointment-month').textContent = month(next.date) + ' 月';
   $('#appointment-day').textContent = dayNumber(next.date);
+  $('#appointment-weekday').textContent = weekday(next.date);
   $('#appointment-title').textContent = next.title;
-  $('#appointment-note').textContent = next.note;
+  $('#appointment-note').textContent = note;
   $('#appointment').onclick = () => {
-    selectDate(next.date);
-    const day = $('#grid [aria-pressed="true"]');
-    day.focus({preventScroll: true});
-    day.scrollIntoView({block: 'center'});
+    selectDate(isPrepDay ? next.prep.date : next.date);
+    const panel = $('#event-detail');
+    panel.focus({preventScroll: true});
+    panel.scrollIntoView({block: 'nearest'});
   };
 }
+
 function renderGrid() {
   const end = viewStart + 20 * DAY;
-  $('#month-title').textContent = short(viewStart) + ' — ' + (month(end) === month(viewStart) ? dayNumber(end) + '日' : short(end));
-  $('#prev').disabled = viewStart <= monday(start);
-  $('#next').disabled = viewStart >= monday(due);
+  $('#years').textContent = year(viewStart) === year(end) ? year(end) : year(viewStart) + '–' + year(end);
+  $('#month-title').textContent = short(viewStart) + ' – ' + (month(end) === month(viewStart) ? dayNumber(end) + '日' : short(end));
+  $('#prev').disabled = week(selected) <= week(start);
+  $('#next').disabled = selected >= due;
   const grid = $('#grid');
-  grid.replaceChildren();
+  const days = document.createDocumentFragment();
   for (let i = 0; i < 21; i++) {
     const date = viewStart + i * DAY;
     const valid = bounded(date) === date;
@@ -101,6 +162,7 @@ function renderGrid() {
     const button = document.createElement('button');
     button.className = 'day';
     button.disabled = !valid;
+    button.tabIndex = date === selected ? 0 : -1;
     button.classList.toggle('past', date < today);
     button.classList.toggle('inweek', valid && week(date) === week(selected));
     button.classList.toggle('selected', date === selected);
@@ -108,43 +170,106 @@ function renderGrid() {
     button.classList.toggle('has-event', Boolean(event));
     button.setAttribute('aria-pressed', String(date === selected));
     if (date === today) button.setAttribute('aria-current', 'date');
-    button.setAttribute('aria-label', [iso(date), valid && `孕${week(date)}周${gest(date) % 7}天`, event?.title, event?.note].filter(Boolean).join(' '));
-    const marker = event?.title || (date === due ? '预产期' : date === today ? '今天' : valid && gest(date) % 7 === 0 ? `孕${week(date)}周` : '');
+    button.setAttribute('aria-label', [
+      iso(date), weekday(date), valid && `孕${week(date)}周${gest(date) % 7}天`,
+      date === due && '预产期', date === today && '今天', event && date < today && '历史记录',
+      event?.title, event?.note
+    ].filter(Boolean).join(' '));
+    const marker = event?.compact || event?.title || (date === due ? '预产期' : date === today ? '今天' :
+      valid && gest(date) % 7 === 0 ? `${week(date)}周` : '');
     button.innerHTML = `<span class="num">${dayNumber(date)}</span><small>${marker}</small>`;
-    button.onclick = () => { selectDate(date); $('#grid [aria-pressed="true"]').focus({preventScroll: true}); };
-    grid.append(button);
+    button.onclick = () => { selectDate(date); focusDay(); };
+    days.append(button);
   }
+  grid.replaceChildren(days);
+}
+
+$('#grid').onkeydown = e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const delta = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7}[e.key];
+  let date;
+  if (e.key === 'Home') date = monday(selected);
+  else if (e.key === 'End') date = monday(selected) + 6 * DAY;
+  else if (delta) date = selected + delta * DAY;
+  else return;
+  e.preventDefault();
+  selectDate(date);
+  $('#grid [aria-pressed="true"]').focus();
+};
+
+// A preparation reminder and the visit can straddle two pregnancy weeks.
+function renderSchedule() {
+  const panel = $('#event-detail');
+  const schedule = appointments
+    .filter(visit => steps(visit).some(item => week(item.date) === week(selected)))
+    .flatMap(steps);
+  panel.hidden = !schedule.length;
+  panel.replaceChildren();
+  for (const item of schedule) {
+    const row = document.createElement('button');
+    const isSelected = item.date === selected;
+    row.className = 'visit-row';
+    row.classList.toggle('past', item.date < today);
+    row.setAttribute('aria-pressed', String(isSelected));
+    const status = item.date < today ? '已过' : item.date === today ? '今天' : isSelected ? '已选' : '查看';
+    const label = item.summary || item.title;
+    row.innerHTML = `<time datetime="${iso(item.date)}">${month(item.date)}/${dayNumber(item.date)} <small>${weekday(item.date)}</small></time>
+      <span class="node" aria-hidden="true"></span><span class="step">${label}</span><small class="state">${status}</small>`;
+    row.onclick = () => {
+      selectDate(item.date);
+      focusDay();
+      $('#grid [aria-pressed="true"]').scrollIntoView({block: 'nearest'});
+    };
+    panel.append(row);
+    if (!item.prep && !item.summary) {
+      const note = document.createElement('p');
+      note.className = 'caption';
+      note.textContent = item.note;
+      panel.append(note);
+    }
+  }
+}
+
+function renderProgress() {
+  const count = $('#tasks').querySelectorAll(':checked').length;
+  const total = rows[week(selected) - 18].length;
+  $('#task-progress').textContent = `已完成 ${count}/${total}`;
 }
 function renderSelection() {
   renderGrid();
+  renderSchedule();
   const w = week(selected);
   $('#week-picker').value = String(w);
-  $('#selected-date').textContent = `${short(selected)} · 孕 ${w} 周 + ${gest(selected) % 7} 天`;
-  const event = eventOn(selected);
-  $('#event-detail').innerHTML = event ? `<p class="event-note"><strong>${event.title}</strong> · ${event.note}</p>` : '';
+  $('#selected-date').textContent = `${short(selected)} ${weekday(selected)} · 孕 ${w} 周 ${gest(selected) % 7} 天`;
   $('#tasks').innerHTML = rows[w - 18].map((task, i) => {
     const key = w + '-' + i;
     return `<label class="task"><input type="checkbox" data-key="${key}" ${saved[key] ? 'checked' : ''}><span>${task}</span></label>`;
   }).join('');
+  renderProgress();
   $('#note').value = typeof saved['note' + w] === 'string' ? saved['note' + w] : '';
   $('#journal summary').textContent = saved['note' + w] ? '本周随记 · 已记录' : '本周随记';
-  $('#save-status').textContent = '仅保存在当前浏览器';
 }
-$('#tasks').onchange = e => { saved[e.target.dataset.key] = e.target.checked; persist(); };
+$('#tasks').onchange = e => {
+  persist(e.target.dataset.key, e.target.checked);
+  renderProgress();
+};
 $('#note').oninput = e => {
-  saved['note' + week(selected)] = e.target.value;
   $('#journal summary').textContent = e.target.value ? '本周随记 · 已记录' : '本周随记';
-  persist();
+  persist('note' + week(selected), e.target.value);
 };
 for (let w = 18; w <= 40; w++) $('#week-picker').add(new Option('孕 ' + w + ' 周', w));
-$('#week-picker').onchange = e => selectDate(base + Number(e.target.value) * 7 * DAY);
+$('#week-picker').onchange = e => {
+  const first = base + Number(e.target.value) * 7 * DAY;
+  viewStart = viewFor(first);
+  selectDate(first);
+};
 function moveView(days) {
-  viewStart = Math.min(monday(due), Math.max(monday(start), viewStart + days * DAY));
-  selectDate(Math.min(viewStart + 20 * DAY, Math.max(viewStart, selected)));
+  viewStart = viewFor(viewStart + days * DAY);
+  selectDate(selected + days * DAY);
 }
 $('#prev').onclick = () => moveView(-7);
 $('#next').onclick = () => moveView(7);
-$('#today').onclick = () => { viewStart = monday(bounded(today)); selectDate(today); };
+$('#today').onclick = () => { viewStart = viewFor(bounded(today)); selectDate(today); };
 
 function preparePrint() {
   $('#printall').innerHTML = '<h1>春日来信 · 孕期周历</h1><p>预产期 2027 年 3 月 20 日</p>' + rows.map((tasks, i) => {
@@ -158,22 +283,36 @@ function preparePrint() {
 }
 window.addEventListener('beforeprint', preparePrint);
 $('#print').onclick = () => { preparePrint(); window.print(); };
+let lastTick;
 function tick(now = Date.now()) {
   const day = beijingDay(now);
-  if (day !== today) {
-    const following = selected === today;
+  const prepChanged = appointments.some(({prep}) => prep?.date === day &&
+    prepStarted(prep, now) !== prepStarted(prep, lastTick));
+  if (day !== today || lastTick === undefined) {
+    // Do not switch the note being edited into a new pregnancy week at midnight.
+    const editing = document.activeElement === $('#note');
+    const follow = selected === bounded(today) && !editing;
     today = day;
-    if (following) { viewStart = monday(bounded(today)); selected = bounded(today); }
-    renderOverview();
-    renderSelection();
+    renderOverview(now);
+    if (follow) {
+      selected = bounded(today);
+      viewStart = viewFor(selected);
+    }
+    if (editing) {
+      renderGrid();
+      renderSchedule();
+    } else renderSelection();
+  } else if (prepChanged) {
+    renderOverview(now);
   }
-  const seconds = Math.max(0, Math.floor((dueInstant - now) / 1000));
+  lastTick = now;
+  const seconds = Math.max(0, Math.ceil((dueInstant - now) / 1000));
   const clock = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
-  $('#remaining').textContent = now >= dueInstant ? '已到预产期' : `还剩 ${Math.floor(seconds / 86400)} 天 ${clock}`;
+  $('#remaining').textContent = today > due ? `已过 ${(today - due) / DAY} 天` :
+    today === due ? '今天是预产日' : `还剩 ${Math.floor(seconds / 86400)} 天 ${clock}`;
 }
-renderOverview();
-renderSelection();
 tick();
 setInterval(tick, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+window.addEventListener('pageshow', () => tick());

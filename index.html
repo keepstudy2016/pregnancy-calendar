@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <meta name="description" content="查看今日孕龄、产检预约和每周待办。">
   <title>春日来信 · 孕期日历</title>
-  <link rel="stylesheet" href="calendar.css?v=1">
+  <link rel="stylesheet" href="calendar.css?v=a351871062b1">
 </head>
 <body>
   <header class="masthead">
     <div class="brand"><span aria-hidden="true">❋</span> 春日来信 <small>孕期日历</small></div>
-    <button id="print">打印周历</button>
+    <button id="print"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 11.5h1"/></svg>打印周历</button>
   </header>
   <main>
     <div class="overview">
@@ -19,30 +20,31 @@
         <h1 id="current"></h1>
         <p class="due">预产期 <strong>2027.03.20</strong><span id="remaining"></span></p>
       </section>
-      <button id="appointment" aria-describedby="appointment-note">
-        <span class="date-slip"><span id="appointment-month"></span><strong id="appointment-day"></strong></span>
+      <button id="appointment" aria-controls="event-detail">
+        <span class="date-slip"><span id="appointment-month"></span><strong id="appointment-day"></strong><span id="appointment-weekday"></span></span>
         <span class="appointment-copy"><span id="appointment-label"></span><strong id="appointment-title"></strong><span id="appointment-note"></span></span>
-        <span class="arrow" aria-hidden="true">↗</span>
+        <span class="arrow" aria-hidden="true">›</span>
       </button>
     </div>
     <div class="workspace">
       <section class="panel calendar" aria-label="孕期日历">
         <div class="toolbar">
-          <div><span class="caption">三周日历</span><h2 id="month-title"></h2></div>
+          <div><div class="caption">三周日历 <span id="years"></span></div><h2 id="month-title"></h2></div>
           <div class="controls"><button id="prev" aria-label="往前一周">‹</button><button id="today">今天</button><button id="next" aria-label="往后一周">›</button></div>
         </div>
         <div class="weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
-        <div id="grid"></div>
+        <div id="grid" role="group" aria-labelledby="month-title" aria-describedby="grid-help"></div>
+        <span class="sr-only" id="grid-help">方向键按天或按周切换日期，Home 和 End 可跳到周一和周日。</span>
+        <section id="event-detail" tabindex="-1" aria-label="产检安排" hidden></section>
       </section>
       <section class="panel detail" id="detail" aria-label="每周待办">
-        <div class="toolbar"><h2>每周待办</h2><select id="week-picker" aria-label="查看孕周"></select></div>
-        <p id="selected-date" class="caption"></p>
-        <div id="event-detail"></div>
+        <div class="toolbar"><div class="task-header"><h2>每周待办</h2><span id="task-progress" role="status"></span></div><select id="week-picker" aria-label="查看孕周"></select></div>
+        <p id="selected-date" class="caption" aria-live="polite" aria-atomic="true"></p>
         <div id="tasks"></div>
         <details id="journal"><summary>本周随记</summary>
-          <textarea aria-label="本周随记" id="note" placeholder="记下想在产检时问的问题"></textarea>
-          <small id="save-status" role="status">仅保存在当前浏览器</small>
+          <textarea aria-label="本周随记" id="note" aria-describedby="save-status" placeholder="记下想在产检时问的问题"></textarea>
         </details>
+        <small id="save-status" role="status">勾选和随记仅保存在当前浏览器</small>
       </section>
     </div>
     <section class="urgent">
@@ -53,10 +55,10 @@
       <summary>日期说明与医学参考</summary>
       <p>怀孕日期记录为 2026 年 6 月 15 日。孕周按预产期倒推，2026 年 10 月 17 日为孕 18 周整。今日日期和预产期倒计时均按北京时间计算，倒计时终点为预产日零点。</p>
       <p>产检时间和准备要求以医院安排为准。参考资料核对于 2026 年 10 月 18 日。</p>
-      <div class="links"><a href="https://www.nhs.uk/pregnancy/your-pregnancy-care/your-antenatal-care-and-appointments/" target="_blank" rel="noopener">NHS · 产检与筛查</a><a href="https://www.nhs.uk/pregnancy/keeping-well/your-babys-movements/" target="_blank" rel="noopener">NHS · 胎动</a><a href="https://www.nhs.uk/conditions/stillbirth/prevention/" target="_blank" rel="noopener">NHS · 睡姿</a><a href="https://www.acog.org/womens-health/faqs/exercise-during-pregnancy" target="_blank" rel="noopener">ACOG · 孕期运动</a><a href="https://www.acog.org/clinical/clinical-guidance/committee-opinion/articles/2020/02/prevention-of-group-b-streptococcal-early-onset-disease-in-newborns" target="_blank" rel="noopener">ACOG · GBS筛查</a><a href="https://www.cdc.gov/hearher/maternal-warning-signs/index.html" target="_blank" rel="noopener">CDC · 紧急警示症状</a></div>
+      <div class="links"><a href="https://www.nhs.uk/pregnancy/your-pregnancy-care/your-antenatal-care-and-appointments/" target="_blank" rel="noopener noreferrer">NHS · 产检与筛查</a><a href="https://www.nhs.uk/pregnancy/keeping-well/your-babys-movements/" target="_blank" rel="noopener noreferrer">NHS · 胎动</a><a href="https://www.nhs.uk/conditions/stillbirth/prevention/" target="_blank" rel="noopener noreferrer">NHS · 睡姿</a><a href="https://www.acog.org/womens-health/faqs/exercise-during-pregnancy" target="_blank" rel="noopener noreferrer">ACOG · 孕期运动</a><a href="https://www.acog.org/clinical/clinical-guidance/committee-opinion/articles/2020/02/prevention-of-group-b-streptococcal-early-onset-disease-in-newborns" target="_blank" rel="noopener noreferrer">ACOG · GBS筛查</a><a href="https://www.cdc.gov/hearher/maternal-warning-signs/index.html" target="_blank" rel="noopener noreferrer">CDC · 紧急警示症状</a></div>
     </details>
     <div id="printall"></div>
   </main>
-  <script src="app.28b620060437.js"></script>
+  <script src="app.eb0a65da348f.js"></script>
 </body>
 </html>
