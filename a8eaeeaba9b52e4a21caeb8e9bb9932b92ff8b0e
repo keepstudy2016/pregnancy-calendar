@@ -1,0 +1,20 @@
+app.28b620060437.js
+  h_8072a08fd099ad 1-179
+app.js
+  h_8072a08fd099ad 1-31,33-47,49-75,78-82,84-87,90-116,118-147,149-173,175-179
+calendar.css
+  h_8072a08fd099ad 1-100
+index.html
+  h_8072a08fd099ad 1-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a8eaeeaba9b52e4a21caeb8e9bb9932b92ff8b0e",
+  "prompts": {},
+  "humans": {
+    "h_8072a08fd099ad": {
+      "author": "wuchen <wuchen@luck.com>"
+    }
+  }
+}
